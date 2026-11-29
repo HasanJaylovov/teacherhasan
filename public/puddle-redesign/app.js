@@ -37,6 +37,8 @@ async function account(){
             if(mode==="premium"){title.textContent="Premium faol";sub.textContent=access.plan||"Premium obuna";badge.textContent="PREMIUM";bar.style.width="100%";info.textContent="Barcha premium imkoniyatlar";}
             else if(mode==="trial"){title.textContent="Bepul sinov";sub.textContent="Trial faol";badge.textContent="TRIAL";bar.style.width="35%";info.textContent=access.until?"Sinov muddati: "+new Date(access.until).toLocaleDateString():"Bepul sinov faol";}
             else if(mode==="guest"){title.textContent="Mehmon rejimi";sub.textContent="Cheklangan foydalanish";badge.textContent="GUEST";bar.style.width="10%";info.textContent="To‘liq imkoniyatlar uchun hisob yarating";}
+            else if(mode==="blocked"){title.textContent="Hisob bloklangan";sub.textContent="Kirish cheklangan";badge.textContent="BLOCKED";bar.style.width="0%";info.textContent="Hisob holatini aniqlashtirish uchun admin bilan bog‘laning";}
+            else if(mode==="expired"){title.textContent="Obuna muddati tugagan";sub.textContent="Trial yoki Premium faol emas";badge.textContent="EXPIRED";bar.style.width="0%";info.textContent="Davom etish uchun Premium tarifni tanlang";}
             else{title.textContent="Holat aniqlanmadi";sub.textContent="API obuna ma’lumotini bermadi";badge.textContent="UNKNOWN";bar.style.width="0%";info.textContent="Tarif faolligini tasdiqlab bo‘lmadi";}
         }
         if(authenticated&&u){

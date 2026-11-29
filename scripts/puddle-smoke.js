@@ -105,6 +105,10 @@ if (!js.includes('typeof d.authenticated!=="boolean"') ||
 if (!js.includes('((r.status===401||d.authenticated===false)?"guest":"unknown")')) {
     throw Error("PWA should display guest access when /api/me confirms an unauthenticated session");
 }
+if (!js.includes('else if(mode==="blocked")') || !js.includes('badge.textContent="BLOCKED"') ||
+    !js.includes('else if(mode==="expired")') || !js.includes('badge.textContent="EXPIRED"')) {
+    throw Error("PWA account access card must distinguish blocked and expired API access states");
+}
 if (!js.includes("Teacher Hasan javob tayyorlamoqda…")) {
     throw Error("Chat loading state should be localized into Uzbek");
 }

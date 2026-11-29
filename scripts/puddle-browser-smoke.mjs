@@ -66,6 +66,17 @@ try {
                 body: JSON.stringify({ success: true })
             });
         }
+        if (meScenario === "blocked" || meScenario === "expired") {
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    authenticated: true,
+                    user: { id: "smoke-user", fullName: "Smoke Learner", email: "smoke@example.test" },
+                    access: { mode: meScenario, active: false, plan: null, until: null }
+                })
+            });
+        }
         const authorization = route.request().headers()["authorization"] || "";
         const data = ["Bearer smoke-test-token", "Bearer smoke-login-token", "Bearer smoke-register-token"].includes(authorization)
             ? { authenticated: true, user: { id: "smoke-user", fullName: "Smoke Learner", email: "smoke@example.test" }, access: { mode: "trial", plan: "smoke-test" } }
@@ -369,6 +380,20 @@ try {
     assert.equal(chatAuthorization[4], "Bearer smoke-test-token", "malformed account data must not suppress the learner Bearer token");
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("th_puddle_chat_v1")).length), 0,
         "malformed account data must not create shared guest chat history");
+
+    // The legacy /api/me contract can authenticate a learner whose access is blocked or expired.
+    // The dashboard must show those server states explicitly instead of the generic UNKNOWN label.
+    await page.evaluate(() => localStorage.setItem("th_auth_token", "smoke-test-token"));
+    meScenario = "blocked";
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.getElementById("accessTitle")?.textContent === "Hisob bloklangan");
+    assert.equal(await page.locator("#accessBadge").innerText(), "BLOCKED",
+        "a blocked authenticated learner must see the blocked access state");
+    meScenario = "expired";
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.getElementById("accessTitle")?.textContent === "Obuna muddati tugagan");
+    assert.equal(await page.locator("#accessBadge").innerText(), "EXPIRED",
+        "an expired authenticated learner must see the expired access state");
 
     meScenario = "normal";
     await page.evaluate(() => localStorage.removeItem("th_auth_token"));
