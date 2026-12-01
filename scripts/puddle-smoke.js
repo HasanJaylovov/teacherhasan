@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const root = path.join(process.cwd(), "public/puddle-redesign");
 const publicRoot = path.join(process.cwd(), "public");
@@ -117,9 +118,52 @@ if (/Upper Intermediate.{0,30}75%|75%.{0,30}Upper Intermediate/.test(html)) {
 }
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
 if (!manifest.name || !manifest.start_url || !manifest.icons?.length) throw Error("PWA manifest incomplete");
-if (!sw.includes("teacherhasan-puddle-v3") || !sw.includes('url.pathname.startsWith("/api/")') ||
+if (!sw.includes('const CACHE_PREFIX = "teacherhasan-puddle-redesign-"') ||
+    !sw.includes('const CACHE = CACHE_PREFIX + "v1"') ||
+    !sw.includes('new Set(["teacherhasan-puddle-v3"])') ||
+    !sw.includes("key.startsWith(CACHE_PREFIX)") ||
+    !sw.includes("OWNED_LEGACY_CACHES.has(key)") ||
+    !sw.includes('url.pathname.startsWith("/api/")') ||
     !sw.includes("url.search") || !sw.includes("APP_PATHS.has(url.pathname)")) {
-    throw Error("PWA service worker cache scope must exclude API and query routes");
+    throw Error("PWA service worker must isolate its cache namespace and exclude API/query routes");
+}
+
+// Execute the real activate handler against multiple same-origin cache namespaces.
+// The redesign may remove its own old cache, but must preserve the separate /puddle app cache.
+const activationHandlers = new Map();
+const deletedCacheNames = [];
+const existingCacheNames = [
+    "teacherhasan-puddle-v1",
+    "teacherhasan-puddle-v3",
+    "teacherhasan-puddle-redesign-v0",
+    "teacherhasan-puddle-redesign-v1",
+    "another-app-cache"
+];
+const swSelf = {
+    registration: { scope: "https://puddle.test/puddle-redesign/" },
+    clients: { claim: async () => {} },
+    skipWaiting: async () => {},
+    addEventListener: (name, handler) => activationHandlers.set(name, handler)
+};
+const swContext = {
+    self: swSelf,
+    caches: {
+        keys: async () => existingCacheNames,
+        delete: async name => { deletedCacheNames.push(name); return true; },
+        open: async () => ({ addAll: async () => {} })
+    },
+    URL,
+    Set,
+    Promise,
+    location: { origin: "https://puddle.test" }
+};
+vm.runInNewContext(sw, swContext, { filename: "public/puddle-redesign/sw.js" });
+let activationPromise;
+activationHandlers.get("activate")({ waitUntil: promise => { activationPromise = promise; } });
+await activationPromise;
+const expectedDeletedCaches = ["teacherhasan-puddle-v3", "teacherhasan-puddle-redesign-v0"].sort();
+if (JSON.stringify(deletedCacheNames.sort()) !== JSON.stringify(expectedDeletedCaches)) {
+    throw Error("PWA activation deleted a cache outside its own namespace: " + deletedCacheNames.join(", "));
 }
 
 // Route compatibility with the existing site pages and Express route.
@@ -152,6 +196,29 @@ for (const endpoint of ["/api/auth/register", "/api/auth/login"]) {
 }
 for (const endpoint of ["/api/auth/login", "/api/auth/register", "/api/me", "/api/auth/logout"]) {
     if (!legacyAuth.includes(endpoint)) throw Error("Auth client route missing: " + endpoint);
+}
+const meRouteStart = legacyServer.indexOf('"/api/me"');
+const guestRouteStart = legacyServer.indexOf('"/api/guest/start"', meRouteStart);
+const meRouteSection = legacyServer.slice(meRouteStart, guestRouteStart);
+if (meRouteStart < 0 || !/authenticated:\\s*false/.test(meRouteSection) ||
+    !/authenticated:\\s*true/.test(meRouteSection)) {
+    throw Error("/api/me must return an explicit authenticated boolean for guest and signed-in sessions");
+}
+for (const field of ["userAccess(", "id:", "fullName:", "email:", "phone:", "createdAt:", "access"]) {
+    if (!meRouteSection.includes(field)) throw Error("/api/me authenticated response missing " + field);
+}
+if (!js.includes('fetch("/api/me"') || !js.includes("headers:authHeaders()") ||
+    !js.includes("d.authenticated===true")) {
+    throw Error("PWA account lookup must send the learner Bearer token and consume /api/me.authenticated");
+}
+
+const learnerLogoutStart = legacyServer.indexOf('"/api/auth/logout"');
+const learnerLogoutSection = legacyServer.slice(learnerLogoutStart, meRouteStart);
+for (const field of ["req.headers.authorization", 'req.headers["x-auth-token"]', "userSessions.delete(", "success: true"]) {
+    if (!learnerLogoutSection.includes(field)) throw Error("Learner logout API contract missing " + field);
+}
+if (!js.includes('fetch("/api/auth/logout"') || !js.includes("headers:authHeaders()")) {
+    throw Error("PWA logout must revoke the current learner session using its Bearer token");
 }
 if (!legacyAuth.includes("function getAuthSwitchUrl(path)") ||
     !legacyAuth.includes('switchLink.href = getAuthSwitchUrl(loginForm ? "/register.html" : "/login.html")')) {
@@ -216,12 +283,28 @@ if (!legacyServer.includes("userSessions.delete(") || !legacyAuth.includes('setA
 // Speaking Exam is a real upload/evaluation integration, not a static mock.
 const chatEndpointStart = legacyServer.indexOf('"/api/chat"', speakingApiStart);
 const speakingApiSection = legacyServer.slice(speakingApiStart, chatEndpointStart);
+const voiceMemoryStart = legacyServer.indexOf('"/api/learner/voice-memory"', chatEndpointStart);
+const chatRouteSection = legacyServer.slice(chatEndpointStart, voiceMemoryStart);
+if (chatEndpointStart < 0 || !/success:\\s*true/.test(chatRouteSection) ||
+    !/reply/.test(chatRouteSection)) {
+    throw Error("/api/chat must return the documented success/reply payload");
+}
+if (!js.includes('fetch("/api/chat"') || !js.includes("d.reply||") || !js.includes("!d.success")) {
+    throw Error("PWA chat client must consume the actual /api/chat success/reply response");
+}
 if (!speaking.includes("/api/speaking/upload") || !speaking.includes("data.evaluated") ||
     !speaking.includes("data.evaluation") || !speaking.includes("evaluations.push")) {
     throw Error("Speaking Exam client must require real evaluation data");
 }
 if (!speaking.includes('headers:{Authorization:"Bearer "+token}')) {
     throw Error("Speaking audio upload must send the active learner Bearer token");
+}
+if (!speaking.includes('fetch("/api/me"') ||
+    !speaking.includes('headers:{Authorization:"Bearer "+token}') ||
+    !speaking.includes("data.authenticated===false") ||
+    !speaking.includes('localStorage.removeItem("th_auth_token")') ||
+    !speaking.includes("encodeURIComponent(returnTo)")) {
+    throw Error("Speaking Exam must validate the learner session before recording and return expired sessions to login");
 }
 if (!speakingApiSection.includes("evaluated: true") || !speakingApiSection.includes("evaluation")) {
     throw Error("Speaking Exam server response contract missing");

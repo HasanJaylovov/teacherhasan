@@ -51,7 +51,10 @@ try {
     let chatRequests = 0;
 
     let meScenario = "normal";
+    const learnerMeAuthorization = [];
     await page.route("**/api/me", route => {
+        const authorization = route.request().headers()["authorization"] || "";
+        learnerMeAuthorization.push(authorization);
         if (meScenario === "unavailable") {
             return route.fulfill({
                 status: 503,
@@ -77,7 +80,6 @@ try {
                 })
             });
         }
-        const authorization = route.request().headers()["authorization"] || "";
         const data = ["Bearer smoke-test-token", "Bearer smoke-login-token", "Bearer smoke-register-token"].includes(authorization)
             ? { authenticated: true, user: { id: "smoke-user", fullName: "Smoke Learner", email: "smoke@example.test" }, access: { mode: "trial", plan: "smoke-test" } }
             : { authenticated: false };
@@ -666,14 +668,27 @@ try {
         return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ success: true, saved: true, resultId: "smoke-speaking-result", createdAt: "2026-11-27T00:00:00.000Z" }) });
     });
 
-    await page.evaluate(() => localStorage.setItem("th_auth_token", "smoke-test-token"));
+    meScenario = "normal";
+    await page.evaluate(() => localStorage.setItem("th_auth_token", "stale-speaking-token"));
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("http://127.0.0.1:4173/speaking-exam.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#welcomePanel").isVisible(), true, "Speaking Exam start screen should render");
     assert.equal(await page.locator(".exam-layout").evaluate(el => getComputedStyle(el).width), "1440px", "Speaking Exam should use the full desktop viewport");
     await page.locator('[data-level="B2"]').click();
     await page.locator("#startExamBtn").click();
-    assert.equal(await page.locator("#examPanel").isVisible(), true, "Speaking Exam should enter the exam flow");
+    await page.waitForURL("**/login.html?returnTo=%2Fspeaking-exam.html");
+    assert.equal(await page.evaluate(() => localStorage.getItem("th_auth_token")), null,
+        "an expired Speaking Exam token must be cleared before any recording starts");
+    assert.ok(learnerMeAuthorization.includes("Bearer stale-speaking-token"),
+        "Speaking Exam session preflight must send the existing learner Bearer token");
+
+    await page.evaluate(() => localStorage.setItem("th_auth_token", "smoke-test-token"));
+    await page.goto("http://127.0.0.1:4173/speaking-exam.html", { waitUntil: "domcontentloaded" });
+    await page.locator('[data-level="B2"]').click();
+    await page.locator("#startExamBtn").click();
+    await page.waitForFunction(() => document.querySelector("#examPanel")?.hidden === false);
+    assert.ok(learnerMeAuthorization.includes("Bearer smoke-test-token"),
+        "valid Speaking Exam session preflight must use the learner Bearer token");
     assert.match(await page.locator("#partBadge").innerText(), /PART 1/);
     assert.match(await page.locator("#questionText").innerText(), /recent development/i);
     assert.equal(await page.locator("#prepBtn").isVisible(), false, "Part 1 should not show preparation timer");
@@ -708,7 +723,7 @@ try {
     await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#speakingHistory").count(), 1, "learner profile should include saved Speaking Exam history");
 
-    console.log("Browser smoke passed: Puddle module routes and honest demo labels, learner Bearer-token auth and scoped chat, login/register/logout returnTo, Premium payment route, HttpOnly admin OTP/cookie login-resend-restore-logout, retired legacy admin login, responsive Voice AI iframe/orb/transcript, Speaking Exam multipart AI evaluation/save/retry, and legal-route checks.");
+    console.log("Browser smoke passed: Puddle module routes and honest demo labels, learner Bearer-token auth and scoped chat, login/register/logout returnTo, Premium payment route, HttpOnly admin OTP/cookie login-resend-restore-logout, retired legacy admin login, responsive Voice AI iframe/orb/transcript, Speaking Exam expired-token preflight, multipart AI evaluation/save/retry, and legal-route checks.");
     await context.close();
 } finally {
     if (browser) await browser.close();

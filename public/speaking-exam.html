@@ -39,7 +39,26 @@ function setStatus(message,error=false){$("examStatus").textContent=message;$("e
 function updateTimer(){const m=String(Math.floor(seconds/60)).padStart(2,"0"),s=String(seconds%60).padStart(2,"0");$("timer").textContent=m+":"+s;$("timer").classList.toggle("warning",seconds<=10)}
 function countdown(n,onDone,label){clearInterval(timerId);seconds=n;$("timerCaption").textContent=label;updateTimer();timerId=setInterval(()=>{seconds--;updateTimer();if(seconds<=0){clearInterval(timerId);timerId=null;onDone()}},1000)}
 document.querySelectorAll(".level-option").forEach(b=>b.addEventListener("click",()=>{if(phase!=="idle")return;document.querySelectorAll(".level-option").forEach(x=>x.classList.toggle("active",x===b));level=b.dataset.level}));
-$("startExamBtn").addEventListener("click",()=>{const token=localStorage.getItem("th_auth_token");if(!token){location.href="/login.html?returnTo=%2Fspeaking-exam.html";return}items=bank[level];index=0;recordings=[];evaluations=[];phase="exam";$("welcomePanel").hidden=true;$("examPanel").hidden=false;renderQuestion()});
+$("startExamBtn").addEventListener("click",async()=>{
+if(phase!=="idle")return;
+const token=localStorage.getItem("th_auth_token");
+const returnTo=location.pathname+location.search+location.hash;
+const loginUrl="/login.html?returnTo="+encodeURIComponent(returnTo);
+if(!token){location.href=loginUrl;return}
+const button=$("startExamBtn");button.disabled=true;
+try{
+const response=await fetch("/api/me",{credentials:"same-origin",headers:{Authorization:"Bearer "+token}});
+const data=await response.json().catch(()=>({}));
+if(response.status===401||(response.ok&&data.authenticated===false)){
+localStorage.removeItem("th_auth_token");
+location.href=loginUrl;
+return;
+}
+if(!response.ok||data.authenticated!==true||!data.user?.id)throw Error("Hisob holatini tekshirib bo‘lmadi. Internet aloqasini tekshirib, qayta urinib ko‘ring.");
+items=bank[level];index=0;recordings=[];evaluations=[];phase="exam";$("welcomePanel").hidden=true;$("examPanel").hidden=false;renderQuestion();
+}catch(error){setStatus(error.message||"Hisob holatini tekshirib bo‘lmadi.",true)}
+finally{button.disabled=false}
+});
 function renderQuestion(){const item=items[index];clearInterval(timerId);seconds=item.duration;$("partBadge").textContent="PART "+item.part+" · "+(item.part===1?"INTERVIEW":item.part===2?"LONG TURN":"DISCUSSION");$("questionCount").textContent="Question "+(index+1)+" / "+items.length;$("progressFill").style.width=(index/items.length*100)+"%";$("questionType").textContent=item.type;$("questionText").textContent=item.q;$("questionHint").textContent=item.hint;$("cueCard").hidden=!item.cue;if(item.cue)$("cuePoints").innerHTML=item.cue.map(x=>"<li>"+x+"</li>").join("");$("prepBtn").hidden=!item.prep;$("recordBtn").hidden=!!item.prep;$("recordBtn").disabled=false;$("recordBtn").classList.remove("recording");$("recordBtn").textContent="🎙 Start recording";$("nextBtn").hidden=true;$("micDot").classList.remove("active");$("micLabel").textContent="Microphone idle";$("timerLabel").textContent=item.prep?"PREPARATION":"ANSWER TIMER";$("timerCaption").textContent=item.prep?"Preparation time":"Answer time";seconds=item.prep||item.duration;updateTimer();setStatus(item.prep?"You have 60 seconds to prepare.":"When you are ready, start speaking.") ;if(item.prep){$("prepBtn").hidden=false;$("prepBtn").disabled=false;$("prepBtn").textContent="Start 60-second preparation"}}
 $("prepBtn").addEventListener("click",()=>{const item=items[index];$("prepBtn").disabled=true;setStatus("Preparation time. Think about your ideas; recording has not started.");countdown(item.prep,()=>{$("prepBtn").hidden=true;$("recordBtn").hidden=false;setStatus("Preparation finished. Start your two-minute answer.")},"Preparation time")});
 async function startRecording(){if(phase!=="exam"||recorder)return;try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error("Brauzeringiz audio yozishni qo‘llab-quvvatlamaydi.");stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});chunks=[];const mime=["audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};recorder.onstop=()=>{const blob=new Blob(chunks,{type:recorder?.mimeType||chunks[0]?.type||"audio/webm"});$("recordBtn").hidden=true;$("recordBtn").classList.remove("recording");$("recordBtn").textContent="🎙 Start recording";const item=items[index];if(blob.size){recordings[index]={blob,level,question:item.q,part:item.part};setStatus("Answer recorded. Continue when you are ready.");$("nextBtn").hidden=false;$("recordBtn").hidden=true}else setStatus("No audio was captured. Please try again.",true);stream?.getTracks().forEach(t=>t.stop());stream=null;recorder=null;$("micDot").classList.remove("active");$("micLabel").textContent="Recording saved"};recorder.start(250);phase="recording";$("recordBtn").classList.add("recording");$("recordBtn").textContent="■ Stop recording";$("micDot").classList.add("active");$("micLabel").textContent="Recording";setStatus("Recording… speak clearly and answer the question.");countdown(items[index].duration,()=>stopRecording(true),"Recording time")}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;setStatus(e.message||"Microphone permission is required.",true);$("micLabel").textContent="Microphone unavailable"}}

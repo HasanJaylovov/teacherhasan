@@ -1,4 +1,6 @@
-const CACHE = "teacherhasan-puddle-v3";
+const CACHE_PREFIX = "teacherhasan-puddle-redesign-";
+const CACHE = CACHE_PREFIX + "v1";
+const OWNED_LEGACY_CACHES = new Set(["teacherhasan-puddle-v3"]);
 const FILES = [
     "./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg",
     "./reading.html", "./listening.html", "./english-practice.html",
@@ -17,7 +19,10 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
-        await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+        await Promise.all(keys.filter(key =>
+            key !== CACHE &&
+            (key.startsWith(CACHE_PREFIX) || OWNED_LEGACY_CACHES.has(key))
+        ).map(key => caches.delete(key)));
         await self.clients.claim();
     })());
 });
