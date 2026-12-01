@@ -200,8 +200,8 @@ for (const endpoint of ["/api/auth/login", "/api/auth/register", "/api/me", "/ap
 const meRouteStart = legacyServer.indexOf('"/api/me"');
 const guestRouteStart = legacyServer.indexOf('"/api/guest/start"', meRouteStart);
 const meRouteSection = legacyServer.slice(meRouteStart, guestRouteStart);
-if (meRouteStart < 0 || !/authenticated:\\s*false/.test(meRouteSection) ||
-    !/authenticated:\\s*true/.test(meRouteSection)) {
+if (meRouteStart < 0 || !/authenticated:\s*false/.test(meRouteSection) ||
+    !/authenticated:\s*true/.test(meRouteSection)) {
     throw Error("/api/me must return an explicit authenticated boolean for guest and signed-in sessions");
 }
 for (const field of ["userAccess(", "id:", "fullName:", "email:", "phone:", "createdAt:", "access"]) {
@@ -285,7 +285,7 @@ const chatEndpointStart = legacyServer.indexOf('"/api/chat"', speakingApiStart);
 const speakingApiSection = legacyServer.slice(speakingApiStart, chatEndpointStart);
 const voiceMemoryStart = legacyServer.indexOf('"/api/learner/voice-memory"', chatEndpointStart);
 const chatRouteSection = legacyServer.slice(chatEndpointStart, voiceMemoryStart);
-if (chatEndpointStart < 0 || !/success:\\s*true/.test(chatRouteSection) ||
+if (chatEndpointStart < 0 || !/success:\s*true/.test(chatRouteSection) ||
     !/reply/.test(chatRouteSection)) {
     throw Error("/api/chat must return the documented success/reply payload");
 }
@@ -472,5 +472,5 @@ for (const endpoint of [
 
 console.log(
     "Puddle smoke passed: " + required.length + " assets, " + mustHaveIds.length +
-    " UI hooks, legacy routes, auth tokens, Voice AI, Speaking Exam, lesson query, local modules and admin API guards."
+    " UI hooks, isolated service-worker caches, /api/me and logout contracts, learner Bearer auth, Voice AI, Speaking Exam preflight/evaluation, lesson query, local modules and admin API guards."
 );
