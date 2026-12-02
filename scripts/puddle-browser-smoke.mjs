@@ -349,8 +349,8 @@ try {
     const loginTab = await context.newPage();
     await loginTab.goto("http://127.0.0.1:4173/login.html", { waitUntil: "domcontentloaded" });
     await loginTab.evaluate(() => localStorage.setItem("th_auth_token", "smoke-cross-tab-token"));
-    await loginTab.close();
     await page.waitForFunction(() => document.getElementById("learnerName")?.textContent === "Cross Tab Learner");
+    await loginTab.close();
     assert.ok(learnerMeAuthorization.includes("Bearer smoke-cross-tab-token"),
         "a token added in another tab must trigger a fresh /api/me lookup");
     await page.locator("#chatInput").fill("Store this message under the newly signed-in learner.");
@@ -363,8 +363,8 @@ try {
     const logoutTab = await context.newPage();
     await logoutTab.goto("http://127.0.0.1:4173/login.html", { waitUntil: "domcontentloaded" });
     await logoutTab.evaluate(() => localStorage.removeItem("th_auth_token"));
-    await logoutTab.close();
     await page.waitForFunction(() => document.getElementById("accessTitle")?.textContent === "Mehmon rejimi");
+    await logoutTab.close();
     await page.waitForFunction(() => document.getElementById("learnerName")?.textContent === "Til o‘rganuvchi!");
     assert.equal(await page.locator("#menuLogin").evaluate(el => el.hidden), false,
         "cross-tab logout must restore the login action");
