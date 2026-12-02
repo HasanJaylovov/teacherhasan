@@ -80,9 +80,11 @@ try {
                 })
             });
         }
-        const data = ["Bearer smoke-test-token", "Bearer smoke-login-token", "Bearer smoke-register-token"].includes(authorization)
-            ? { authenticated: true, user: { id: "smoke-user", fullName: "Smoke Learner", email: "smoke@example.test" }, access: { mode: "trial", plan: "smoke-test" } }
-            : { authenticated: false };
+        const data = authorization === "Bearer smoke-cross-tab-token"
+            ? { authenticated: true, user: { id: "cross-tab-user", fullName: "Cross Tab Learner", email: "cross-tab@example.test" }, access: { mode: "trial", plan: "cross-tab-test" } }
+            : ["Bearer smoke-test-token", "Bearer smoke-login-token", "Bearer smoke-register-token"].includes(authorization)
+                ? { authenticated: true, user: { id: "smoke-user", fullName: "Smoke Learner", email: "smoke@example.test" }, access: { mode: "trial", plan: "smoke-test" } }
+                : { authenticated: false };
         return route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -341,6 +343,35 @@ try {
         return key ? JSON.parse(localStorage.getItem(key)) : [];
     });
     assert.ok(userChat.some(m => m.role === "user" && m.text.includes("Past Simple")), "authenticated chat history should be scoped to the returned user id");
+
+    // Cross-tab login/logout must refresh the learner identity and clear stale private labels.
+    meScenario = "normal";
+    const loginTab = await context.newPage();
+    await loginTab.goto("http://127.0.0.1:4173/login.html", { waitUntil: "domcontentloaded" });
+    await loginTab.evaluate(() => localStorage.setItem("th_auth_token", "smoke-cross-tab-token"));
+    await loginTab.close();
+    await page.waitForFunction(() => document.getElementById("learnerName")?.textContent === "Cross Tab Learner");
+    assert.ok(learnerMeAuthorization.includes("Bearer smoke-cross-tab-token"),
+        "a token added in another tab must trigger a fresh /api/me lookup");
+    await page.locator("#chatInput").fill("Store this message under the newly signed-in learner.");
+    await page.locator("#sendBtn").click();
+    await page.getByText("Mock AI reply: Excellent work!", { exact: true }).waitFor();
+    const crossTabChat = await page.evaluate(() => JSON.parse(localStorage.getItem("th_puddle_chat_v1_user_cross-tab-user") || "[]"));
+    assert.ok(crossTabChat.some(m => m.text.includes("newly signed-in learner")),
+        "cross-tab login must switch chat persistence to the newly authenticated user");
+
+    const logoutTab = await context.newPage();
+    await logoutTab.goto("http://127.0.0.1:4173/login.html", { waitUntil: "domcontentloaded" });
+    await logoutTab.evaluate(() => localStorage.removeItem("th_auth_token"));
+    await logoutTab.close();
+    await page.waitForFunction(() => document.getElementById("accessTitle")?.textContent === "Mehmon rejimi");
+    await page.waitForFunction(() => document.getElementById("learnerName")?.textContent === "Til o‘rganuvchi!");
+    assert.equal(await page.locator("#menuLogin").evaluate(el => el.hidden), false,
+        "cross-tab logout must restore the login action");
+    assert.equal(await page.locator("#homeLogin").evaluate(el => el.style.display !== "none"), true,
+        "cross-tab logout must restore the homepage login card");
+    assert.equal(await page.evaluate(() => localStorage.getItem("th_auth_token")), null,
+        "cross-tab logout must remove the learner token from the shared origin");
 
     // A temporary /api/me outage must not downgrade an authenticated learner to the shared guest history key.
     await page.evaluate(() => {
@@ -723,7 +754,7 @@ try {
     await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#speakingHistory").count(), 1, "learner profile should include saved Speaking Exam history");
 
-    console.log("Browser smoke passed: Puddle module routes and honest demo labels, learner Bearer-token auth and scoped chat, login/register/logout returnTo, Premium payment route, HttpOnly admin OTP/cookie login-resend-restore-logout, retired legacy admin login, responsive Voice AI iframe/orb/transcript, Speaking Exam expired-token preflight, multipart AI evaluation/save/retry, and legal-route checks.");
+    console.log("Browser smoke passed: Puddle module routes and honest demo labels, learner Bearer-token auth and scoped chat, cross-tab login/logout identity sync, login/register/logout returnTo, Premium payment route, HttpOnly admin OTP/cookie login-resend-restore-logout, retired legacy admin login, responsive Voice AI iframe/orb/transcript, Speaking Exam expired-token preflight, multipart AI evaluation/save/retry, and legal-route checks.");
     await context.close();
 } finally {
     if (browser) await browser.close();
