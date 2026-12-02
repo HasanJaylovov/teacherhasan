@@ -406,6 +406,11 @@ for (const [page, labels] of moduleLabels) {
 if (!js.includes("CHAT_STORAGE_PREFIX") || !js.includes("user_") || !js.includes("setChatIdentity") || !js.includes("chatIdentityReady") || !js.includes("identityReadyPromise") || !js.includes("await identityReadyPromise") || !js.includes("messagesEl.innerHTML=\"\"") || !js.includes("persistChat()") || !js.includes("restoreChat()") || !js.includes("localStorage.removeItem(CHAT_STORAGE_KEY)") || !js.includes("chatIdentityReady=false;CHAT_STORAGE_KEY=null")) {
     throw Error("Puddle account-scoped chat persistence/clear safety hooks missing");
 }
+if (!js.includes("accountRefreshVersion") || !js.includes("window.addEventListener(\"storage\"") ||
+    !js.includes("document.getElementById(\"learnerName\").textContent=\"Til o‘rganuvchi!\"") ||
+    !js.includes("document.getElementById(\"homeLogin\").style.display=\"\"")) {
+    throw Error("Puddle cross-tab learner auth refresh and guest UI reset hooks missing");
+}
 if (!legacyServer.includes("user.id") || !legacyServer.includes("authenticated:")) {
     throw Error("Puddle account chat key must use the actual /api/me identity field");
 }
