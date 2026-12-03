@@ -389,8 +389,8 @@ try {
     await page.locator("#chatInput").fill("Keep this conversation private during an account API outage.");
     await page.locator("#sendBtn").click();
     await page.getByText("Mock AI reply: Excellent work!", { exact: true }).waitFor();
-    assert.equal(chatRequests, 4, "chat should remain usable during a temporary account API outage");
-    assert.equal(chatAuthorization[3], "Bearer smoke-test-token", "the existing learner token should still be sent to chat");
+    assert.equal(chatRequests, 5, "chat should remain usable during a temporary account API outage");
+    assert.equal(chatAuthorization[4], "Bearer smoke-test-token", "the existing learner token should still be sent to chat");
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("th_puddle_chat_v1")).length), 0,
         "chat messages must not be written to guest or user history while account identity is unknown");
 
@@ -409,8 +409,8 @@ try {
     await page.locator("#chatInput").fill("Do not attach my message to a guest identity.");
     await page.locator("#sendBtn").click();
     await page.getByText("Mock AI reply: Excellent work!", { exact: true }).waitFor();
-    assert.equal(chatRequests, 5, "chat should remain usable when the account response is malformed");
-    assert.equal(chatAuthorization[4], "Bearer smoke-test-token", "malformed account data must not suppress the learner Bearer token");
+    assert.equal(chatRequests, 6, "chat should remain usable when the account response is malformed");
+    assert.equal(chatAuthorization[5], "Bearer smoke-test-token", "malformed account data must not suppress the learner Bearer token");
     assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("th_puddle_chat_v1")).length), 0,
         "malformed account data must not create shared guest chat history");
 
