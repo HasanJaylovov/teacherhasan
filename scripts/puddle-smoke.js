@@ -203,7 +203,7 @@ for (const [page, moduleName] of [
     }
 }
 for (const feature of [
-    "length:1200", "cefr:[...grammar,...reading.map", "speechSynthesis",
+    "length:1200", "cefr:[...grammar,...advancedGrammar,...reading.map", "speechSynthesis",
     "function renderVideos()", "function answer(", "function finish()",
     "function populateFilters()", "lessonPrev", "lessonNext"
 ]) {
