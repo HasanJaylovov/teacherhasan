@@ -90,7 +90,7 @@ try {
 
     // Check the new 1,000+ learning libraries and their interactions.
     await page.goto("http://127.0.0.1:4173/puddle-redesign/english-practice.html", { waitUntil: "domcontentloaded" });
-    assert.match(await page.locator("#bankCount").innerText(), /1,200/);
+    assert.match(await page.locator("#bankCount").innerText(), /2,400/);
     assert.equal(await page.locator("#options .library-option").count(), 4, "Practice should render four answer options");
     await page.locator("#options .library-option").first().click();
     assert.equal(await page.locator("#nextButton").isDisabled(), false, "Practice should unlock next after an answer");
