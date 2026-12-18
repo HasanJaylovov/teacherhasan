@@ -155,13 +155,14 @@ for (const feature of ["new URLSearchParams", "selectedVideoLesson", "VIDEO LESS
 if (!videoLessons.includes("video fayllar mavjudligini anglatmaydi")) {
     throw Error("Video lesson page must disclose that the catalog is not video playback");
 }
-if (!voicePage.includes('src="/"') || !voicePage.includes('title="Teacher Hasan AI jonli ovozli ustoz"') ||
-    !voicePage.includes('aria-label="Ovozli suhbat oynasi"') || !voicePage.includes('loading="eager"') ||
-    !voicePage.includes('allow="microphone; autoplay"') || !voicePage.includes('./index.html')) {
-    throw Error("Voice AI wrapper must preserve same-origin live client, accessible iframe naming and microphone permissions");
+if (!voicePage.includes('location.replace("./voice-live.html"') ||
+    !voicePage.includes('href="./voice-live.html"')) {
+    throw Error("Voice AI entry page must route to the dedicated live voice interface");
 }
-if (!voicePage.includes("100dvh - 56px") || !voicePage.includes("min-height:0")) {
-    throw Error("Voice AI wrapper must fit short mobile viewports using dynamic viewport units");
+const voiceLive = fs.readFileSync(path.join(root, "voice-live.html"), "utf8");
+if (!voiceLive.includes("getUserMedia") || !voiceLive.includes("microphone") ||
+    !voiceLive.includes("Teacher Hasan AI")) {
+    throw Error("Dedicated Voice AI page must retain microphone access and Teacher Hasan branding");
 }
 if ((html.match(/href="\.\/voice\.html"/g) || []).length < 3 || !sw.includes('"./voice.html"')) {
     throw Error("PWA Voice AI navigation or offline shell registration missing");
