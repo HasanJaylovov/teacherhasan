@@ -169,7 +169,7 @@ if ((html.match(/href="\.\/voice\.html"/g) || []).length < 3 || !sw.includes('".
     throw Error("PWA Voice AI navigation or offline shell registration missing");
 }
 // Voice AI visual redesign must retain every DOM hook consumed by the live client.
-const legacyVoiceHtml = read("public/index.html");
+const legacyVoiceHtml = voiceLive;
 for (const id of ["startBtn", "stopBtn", "status", "transcript", "menuButton", "sideMenu", "menuOverlay", "closeMenu"]) {
     if (!legacyVoiceHtml.includes('id="' + id + '"')) throw Error("Legacy Voice AI DOM hook missing: " + id);
 }
