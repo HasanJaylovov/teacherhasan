@@ -190,11 +190,11 @@ try {
     await page.goto("http://127.0.0.1:4173/speaking-exam.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#welcomePanel").isVisible(), true, "Speaking Exam start screen should render");
     assert.equal(await page.locator(".exam-layout").evaluate(el => getComputedStyle(el).width), "1440px", "Speaking Exam should use the full desktop viewport");
-    await page.locator('[data-level="B2"]').click();
+    await page.locator('[data-level="MULTILEVEL"]').click();
     await page.locator("#startExamBtn").click();
     assert.equal(await page.locator("#examPanel").isVisible(), true, "Speaking Exam should enter the exam flow");
     assert.match(await page.locator("#partBadge").innerText(), /PART 1/);
-    assert.match(await page.locator("#questionText").innerText(), /recent development/i);
+    assert.match(await page.locator("#questionText").innerText(), /best friend/i);
     assert.equal(await page.locator("#prepBtn").isVisible(), false, "Part 1 should not show preparation timer");
     await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#speakingHistory").count(), 1, "learner profile should include saved Speaking Exam history");
