@@ -160,9 +160,10 @@ if (!voicePage.includes('location.replace("./voice-live.html"') ||
     throw Error("Voice AI entry page must route to the dedicated live voice interface");
 }
 const voiceLive = fs.readFileSync(path.join(root, "voice-live.html"), "utf8");
-if (!voiceLive.includes("getUserMedia") || !voiceLive.includes("microphone") ||
-    !voiceLive.includes("Teacher Hasan AI")) {
-    throw Error("Dedicated Voice AI page must retain microphone access and Teacher Hasan branding");
+if (!voiceLive.includes('src="/app.js"') ||
+    !voiceLive.includes("Teacher Hasan AI") || !legacyVoice.includes("getUserMedia") ||
+    !legacyVoice.includes("/api/live-token")) {
+    throw Error("Dedicated Voice AI route must load the live client with microphone and token support");
 }
 if ((html.match(/href="\.\/voice\.html"/g) || []).length < 3 || !sw.includes('"./voice.html"')) {
     throw Error("PWA Voice AI navigation or offline shell registration missing");
