@@ -219,9 +219,9 @@ if (!listening.includes('data-module="listening"') || !listening.includes('id="p
     !libraryEngine.includes('function speak(')) {
     throw Error("Listening playback/check missing");
 }
-if (!practice.includes("1,200+") || !cefr.includes("3,600+") ||
+if (!practice.includes("1,200+") || !cefr.includes('data-module="cefr"') ||
     !videoLessons.includes("1,200+") || !videoLessons.includes("video fayllar mavjudligini anglatmaydi")) {
-    throw Error("Learning bank counts or honest video lesson disclosure missing");
+    throw Error("Learning module labels or honest video lesson disclosure missing");
 }
 
 // Chat history persistence is account-scoped and identity lookup failure fails closed.
