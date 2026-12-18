@@ -98,7 +98,7 @@ try {
     assert.match(await page.locator("#positionLabel").innerText(), /2 \/ 20/, "Practice should run a manageable 20-question session");
 
     await page.goto("http://127.0.0.1:4173/puddle-redesign/cefr-assessment.html", { waitUntil: "domcontentloaded" });
-    assert.match(await page.locator("#bankCount").innerText(), /1,200/);
+    assert.match(await page.locator("#bankCount").innerText(), /2,400/);
     await page.locator("#levelFilter").selectOption("B2");
     assert.equal(await page.locator("#options .library-option").count(), 4, "CEFR bank should filter by level");
 
