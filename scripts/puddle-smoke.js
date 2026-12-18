@@ -110,7 +110,7 @@ if (!legacyAuth.includes("getSafeReturnTo") || !legacyAuth.includes("new URL(tar
     !legacyAuth.includes("target.startsWith(\"//\")") || !legacyAuth.includes("url.origin === location.origin") || !legacyAuth.includes('"/login.html?returnTo="')) {
     throw Error("Safe returnTo behavior missing from legacy auth flow");
 }
-if (!js.includes('location.href="./index.html"')) throw Error("PWA logout must return to redesigned home");
+if (!js.includes('location.href="/"')) throw Error("PWA logout must return to the root auth gate");
 if (!legacyProfile.includes('id="profile"') || !legacyProfile.includes('id="logout"')) {
     throw Error("Profile page auth hooks missing");
 }
