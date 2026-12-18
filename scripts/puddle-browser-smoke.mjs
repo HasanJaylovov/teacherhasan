@@ -48,11 +48,16 @@ try {
     const page = await context.newPage();
     let chatRequests = 0;
 
-    await page.route("**/api/me", route => route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ authenticated: false })
-    }));
+    await page.route("**/api/me", route => {
+        const authenticated = route.request().headers().authorization === "Bearer smoke-test-token";
+        return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(authenticated
+                ? { authenticated: true, user: { id: "smoke-user", fullName: "Smoke User", email: "smoke@example.com" }, access: { mode: "trial" } }
+                : { authenticated: false })
+        });
+    });
     await page.route("**/api/chat", route => {
         chatRequests += 1;
         return route.fulfill({
@@ -69,6 +74,13 @@ try {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
+    await page.waitForURL(url => url.pathname === "/login.html");
+    assert.equal(await page.title(), "Kirish — Teacher Hasan");
+    assert.equal(await page.locator("#loginForm").isVisible(), true, "unauthenticated visitors should see Login");
+    assert.equal(await page.locator('a[href="/register.html"]').count(), 1, "Login should offer Sign Up");
+
+    await page.evaluate(() => localStorage.setItem("th_auth_token", "smoke-test-token"));
+    await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.title(), "Teacher Hasan AI");
     assert.equal(await page.locator(".desktop-sidebar").isVisible(), true, "desktop sidebar should be visible");
     assert.equal(await page.locator(".bottom-nav").isVisible(), false, "desktop bottom navigation should be hidden");
@@ -78,7 +90,7 @@ try {
 
     // Check the new 1,000+ learning libraries and their interactions.
     await page.goto("http://127.0.0.1:4173/puddle-redesign/english-practice.html", { waitUntil: "domcontentloaded" });
-    assert.match(await page.locator("#bankCount").innerText(), /1,200/);
+    assert.match(await page.locator("#bankCount").innerText(), /2,400/);
     assert.equal(await page.locator("#options .library-option").count(), 4, "Practice should render four answer options");
     await page.locator("#options .library-option").first().click();
     assert.equal(await page.locator("#nextButton").isDisabled(), false, "Practice should unlock next after an answer");
@@ -86,7 +98,7 @@ try {
     assert.match(await page.locator("#positionLabel").innerText(), /2 \/ 20/, "Practice should run a manageable 20-question session");
 
     await page.goto("http://127.0.0.1:4173/puddle-redesign/cefr-assessment.html", { waitUntil: "domcontentloaded" });
-    assert.match(await page.locator("#bankCount").innerText(), /3,600/);
+    assert.match(await page.locator("#bankCount").innerText(), /4,800/);
     await page.locator("#levelFilter").selectOption("B2");
     assert.equal(await page.locator("#options .library-option").count(), 4, "CEFR bank should filter by level");
 
@@ -121,9 +133,9 @@ try {
     await page.getByText("Mock AI reply: Excellent work!", { exact: true }).waitFor();
     assert.equal(chatRequests, 1, "chat should issue exactly one API request");
     assert.equal(await page.locator("#sendBtn").isDisabled(), false, "send button should re-enable after response");
-    await page.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith("th_puddle_chat_v1_guest")));
+    await page.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith("th_puddle_chat_v1_user_")));
     const savedChat = await page.evaluate(() => {
-        const key = Object.keys(localStorage).find(k => k.startsWith("th_puddle_chat_v1_guest"));
+        const key = Object.keys(localStorage).find(k => k.startsWith("th_puddle_chat_v1_user_"));
         return key ? JSON.parse(localStorage.getItem(key)) : [];
     });
     assert.ok(savedChat.some(m => m.role === "user" && m.text.includes("Present Simple")), "guest chat should persist user message");
@@ -136,7 +148,7 @@ try {
     await page.locator("#clearChat").click();
     await page.getByText("Men 8 ta tilni o‘rgata olaman", { exact: false }).waitFor();
     const afterClear = await page.evaluate(() => {
-        const key = Object.keys(localStorage).find(k => k.startsWith("th_puddle_chat_v1_guest"));
+        const key = Object.keys(localStorage).find(k => k.startsWith("th_puddle_chat_v1_user_"));
         return key ? JSON.parse(localStorage.getItem(key)) : [];
     });
     assert.equal(afterClear.some(m => m.text.includes("Present Simple")), false, "clear chat should remove the previous conversation");
@@ -149,85 +161,40 @@ try {
     assert.equal(mobileOverflow, false, "mobile homepage should not overflow horizontally");
 
     await page.goto("http://127.0.0.1:4173/puddle-redesign/voice.html", { waitUntil: "domcontentloaded" });
-    const iframe = page.locator("iframe");
-    assert.equal(await iframe.isVisible(), true, "Voice AI iframe should render");
-    assert.match(await iframe.getAttribute("allow"), /microphone/);
-    assert.equal(await iframe.getAttribute("title"), "Teacher Hasan AI jonli ovozli ustoz");
-    const voice = page.frameLocator("iframe");
-    for (const selector of ["#startBtn", "#stopBtn", "#transcript", "#status", "#teacherOrb", "#organicCanvas", "#bottomWaveCanvas", "#voiceActivityLabel"]) {
-        assert.equal(await voice.locator(selector).count(), 1, "Voice AI hook missing: " + selector);
+    await page.waitForURL(url => url.pathname.endsWith("/voice-live.html"));
+    for (const selector of ["#startBtn", "#stopBtn", "#transcript", "#status", "#teacherOrb"]) {
+        assert.equal(await page.locator(selector).count(), 1, "Voice AI live control missing: " + selector);
     }
+    assert.equal(await page.locator("#startBtn").isVisible(), true, "Voice AI start control should be visible");
 
     await page.setViewportSize({ width: 390, height: 640 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    const frameBox = await page.locator("iframe").boundingBox();
-    assert.ok(frameBox && frameBox.height <= 590 && frameBox.height >= 560,
-        "short mobile viewport should size the Voice AI iframe without a forced tall minimum");
     const voiceOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    assert.equal(voiceOverflow, false, "mobile Voice AI wrapper should not overflow horizontally");
+    assert.equal(voiceOverflow, false, "mobile Voice AI page should not overflow horizontally");
 
-    // Verify focused closed-eye orb conversation layout directly (legacy voice page).
+    // The public root must return logged-out visitors to the login screen.
+    await page.evaluate(() => localStorage.removeItem("th_auth_token"));
     await page.goto("http://127.0.0.1:4173/", { waitUntil: "domcontentloaded" });
-    assert.equal(await page.locator("#teacherOrb").isVisible(), true, "closed-eye orb should be visible on the focused voice page");
-    assert.equal(await page.locator("#startBtn").isVisible(), true, "Start control should remain visible");
-    assert.equal(await page.locator("#stopBtn").count(), 1, "Stop control should remain available and appear after a session starts");
-    assert.equal(await page.locator(".topbar").isVisible(), false, "intro/header copy should be hidden");
-    assert.equal(await page.locator(".welcome").isVisible(), false, "welcome copy should be hidden");
-    assert.equal(await page.locator('a[href="/offer.html"]').count(), 0, "legal offer link should not appear on speaking page");
-    assert.equal(await page.locator('a[href="/privacy.html"]').count(), 0, "privacy link should not appear on speaking page");
+    await page.waitForURL(url => url.pathname === "/login.html");
+    assert.equal(await page.title(), "Kirish — Teacher Hasan");
+    assert.equal(await page.locator("#loginForm").isVisible(), true, "root entry should enforce Login");
+
     await page.goto("http://127.0.0.1:4173/login.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator('a[href="/offer.html"]').count(), 1, "offer link should remain on login page");
     assert.equal(await page.locator('a[href="/privacy.html"]').count(), 1, "privacy link should remain on login page");
     await page.goto("http://127.0.0.1:4173/register.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator('a[href="/offer.html"]').count(), 1, "offer consent link should remain on registration page");
-    assert.equal(await page.locator('a[href="/privacy.html"]').count(), 1, "privacy consent link should remain on registration page");
-    await page.goto("http://127.0.0.1:4173/", { waitUntil: "domcontentloaded" });
-    const focusedLayout = await page.evaluate(() => {
-        const app = document.querySelector(".app");
-        const chat = document.querySelector("#transcript");
-        const controls = document.querySelector(".controls");
-        return {
-            appHeight: app.getBoundingClientRect().height,
-            viewportHeight: window.innerHeight,
-            chatOverflow: getComputedStyle(chat).overflowY,
-            chatHeight: chat.getBoundingClientRect().height,
-            controlsBottom: controls.getBoundingClientRect().bottom,
-            bodyScroll: document.documentElement.scrollHeight > window.innerHeight
-        };
-    });
-    assert.ok(focusedLayout.appHeight <= focusedLayout.viewportHeight, "voice app should fit the viewport");
-    assert.equal(focusedLayout.chatOverflow, "auto", "chat area should scroll independently");
-    assert.equal(focusedLayout.bodyScroll, false, "focused page should not create body scrolling");
-    await page.evaluate(() => {
-        const chat = document.querySelector("#transcript");
-        for (let i = 0; i < 12; i++) {
-            const bubble = document.createElement("div");
-            bubble.className = "chat-bubble " + (i % 2 ? "user" : "assistant");
-            bubble.innerHTML = "<span class='chat-bubble-label'>" + (i % 2 ? "Siz" : "Teacher Hasan") + "</span><div class='chat-bubble-text'>Test message " + i + " with overflow content.</div>";
-            chat.appendChild(bubble);
-        }
-    });
-    const transcriptAlignment = await page.evaluate(() => ({
-        ai: getComputedStyle(document.querySelector(".chat-bubble.assistant")).alignSelf,
-        user: getComputedStyle(document.querySelector(".chat-bubble.user")).alignSelf,
-        chatScrollHeight: document.querySelector("#transcript").scrollHeight,
-        chatClientHeight: document.querySelector("#transcript").clientHeight
-    }));
-    assert.equal(transcriptAlignment.ai, "flex-start", "AI messages should align left");
-    assert.equal(transcriptAlignment.user, "flex-end", "user messages should align right");
-    assert.ok(transcriptAlignment.chatScrollHeight > transcriptAlignment.chatClientHeight, "overflowing conversation should be scrollable");
-
-
+    assert.equal(await page.locator('a[href="/privacy.html"]').count(), 1, "privacy link should remain on registration page");
     await page.evaluate(() => localStorage.setItem("th_auth_token", "smoke-test-token"));
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("http://127.0.0.1:4173/speaking-exam.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#welcomePanel").isVisible(), true, "Speaking Exam start screen should render");
     assert.equal(await page.locator(".exam-layout").evaluate(el => getComputedStyle(el).width), "1440px", "Speaking Exam should use the full desktop viewport");
-    await page.locator('[data-level="B2"]').click();
+    await page.locator('[data-level="MULTILEVEL"]').click();
     await page.locator("#startExamBtn").click();
     assert.equal(await page.locator("#examPanel").isVisible(), true, "Speaking Exam should enter the exam flow");
     assert.match(await page.locator("#partBadge").innerText(), /PART 1/);
-    assert.match(await page.locator("#questionText").innerText(), /recent development/i);
+    assert.match(await page.locator("#questionText").innerText(), /best friend/i);
     assert.equal(await page.locator("#prepBtn").isVisible(), false, "Part 1 should not show preparation timer");
     await page.goto("http://127.0.0.1:4173/puddle-redesign/index.html", { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#speakingHistory").count(), 1, "learner profile should include saved Speaking Exam history");

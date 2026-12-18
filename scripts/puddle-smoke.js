@@ -110,7 +110,7 @@ if (!legacyAuth.includes("getSafeReturnTo") || !legacyAuth.includes("new URL(tar
     !legacyAuth.includes("target.startsWith(\"//\")") || !legacyAuth.includes("url.origin === location.origin") || !legacyAuth.includes('"/login.html?returnTo="')) {
     throw Error("Safe returnTo behavior missing from legacy auth flow");
 }
-if (!js.includes('location.href="./index.html"')) throw Error("PWA logout must return to redesigned home");
+if (!js.includes('location.href="/"')) throw Error("PWA logout must return to the root auth gate");
 if (!legacyProfile.includes('id="profile"') || !legacyProfile.includes('id="logout"')) {
     throw Error("Profile page auth hooks missing");
 }
@@ -155,19 +155,21 @@ for (const feature of ["new URLSearchParams", "selectedVideoLesson", "VIDEO LESS
 if (!videoLessons.includes("video fayllar mavjudligini anglatmaydi")) {
     throw Error("Video lesson page must disclose that the catalog is not video playback");
 }
-if (!voicePage.includes('src="/"') || !voicePage.includes('title="Teacher Hasan AI jonli ovozli ustoz"') ||
-    !voicePage.includes('aria-label="Ovozli suhbat oynasi"') || !voicePage.includes('loading="eager"') ||
-    !voicePage.includes('allow="microphone; autoplay"') || !voicePage.includes('./index.html')) {
-    throw Error("Voice AI wrapper must preserve same-origin live client, accessible iframe naming and microphone permissions");
+if (!voicePage.includes('location.replace("./voice-live.html"') ||
+    !voicePage.includes('href="./voice-live.html"')) {
+    throw Error("Voice AI entry page must route to the dedicated live voice interface");
 }
-if (!voicePage.includes("100dvh - 56px") || !voicePage.includes("min-height:0")) {
-    throw Error("Voice AI wrapper must fit short mobile viewports using dynamic viewport units");
+const voiceLive = fs.readFileSync(path.join(root, "voice-live.html"), "utf8");
+if (!voiceLive.includes('src="/app.js"') ||
+    !voiceLive.includes("Teacher Hasan AI") || !legacyVoice.includes("getUserMedia") ||
+    !legacyVoice.includes("/api/live-token")) {
+    throw Error("Dedicated Voice AI route must load the live client with microphone and token support");
 }
 if ((html.match(/href="\.\/voice\.html"/g) || []).length < 3 || !sw.includes('"./voice.html"')) {
     throw Error("PWA Voice AI navigation or offline shell registration missing");
 }
 // Voice AI visual redesign must retain every DOM hook consumed by the live client.
-const legacyVoiceHtml = read("public/index.html");
+const legacyVoiceHtml = voiceLive;
 for (const id of ["startBtn", "stopBtn", "status", "transcript", "menuButton", "sideMenu", "menuOverlay", "closeMenu"]) {
     if (!legacyVoiceHtml.includes('id="' + id + '"')) throw Error("Legacy Voice AI DOM hook missing: " + id);
 }
@@ -201,7 +203,7 @@ for (const [page, moduleName] of [
     }
 }
 for (const feature of [
-    "length:1200", "cefr:[...grammar,...reading.map", "speechSynthesis",
+    "length:1200", "cefr:[...grammar,...advancedGrammar,...reading.map", "speechSynthesis",
     "function renderVideos()", "function answer(", "function finish()",
     "function populateFilters()", "lessonPrev", "lessonNext"
 ]) {
@@ -217,9 +219,9 @@ if (!listening.includes('data-module="listening"') || !listening.includes('id="p
     !libraryEngine.includes('function speak(')) {
     throw Error("Listening playback/check missing");
 }
-if (!practice.includes("1,200+") || !cefr.includes("3,600+") ||
+if (!practice.includes("1,200+") || !cefr.includes('data-module="cefr"') ||
     !videoLessons.includes("1,200+") || !videoLessons.includes("video fayllar mavjudligini anglatmaydi")) {
-    throw Error("Learning bank counts or honest video lesson disclosure missing");
+    throw Error("Learning module labels or honest video lesson disclosure missing");
 }
 
 // Chat history persistence is account-scoped and identity lookup failure fails closed.

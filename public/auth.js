@@ -116,6 +116,22 @@ document.addEventListener("DOMContentLoaded", () => {
         };
     }
 
+    // If the visitor already has a valid persistent session,
+    // skip the login/register forms and continue to the requested page.
+    if ((loginForm || byId("registerForm")) && getAuthToken()) {
+        api("/api/me")
+            .then((data) => {
+                if (data.authenticated) {
+                    location.replace(getSafeReturnTo());
+                } else {
+                    clearAuthToken();
+                }
+            })
+            .catch(() => {
+                // A temporary network error must not erase the saved token.
+            });
+    }
+
     if (byId("profile")) {
         (async () => {
             try {

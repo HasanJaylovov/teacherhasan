@@ -368,9 +368,8 @@ function hashPassword(password) {
 
 // ==============================================// USER SESSIONS
 // ==============================================
-const userSessions =
-    new Map();
-
+// User sessions are stored in PostgreSQL so they survive server restarts.
+// Admin sessions remain separate and are intentionally short-lived.
 const adminSessions =
     new Map();
 
@@ -382,6 +381,68 @@ function generateToken() {
     return crypto
         .randomBytes(48)
         .toString("hex");
+}
+
+async function createUserSession(userId) {
+    if (!pool) {
+        throw new Error("PostgreSQL mavjud emas.");
+    }
+
+    const token = generateToken();
+
+    await pool.query(
+        `
+        INSERT INTO user_sessions (user_id, token_hash)
+        VALUES ($1, $2)
+        `,
+        [userId, hashResetToken(token)]
+    );
+
+    return token;
+}
+
+async function getUserIdFromSession(token) {
+    if (!pool || !token) {
+        return null;
+    }
+
+    const tokenHash = hashResetToken(token);
+    const result = await pool.query(
+        `
+        SELECT user_id
+        FROM user_sessions
+        WHERE token_hash = $1
+        LIMIT 1
+        `,
+        [tokenHash]
+    );
+
+    const userId = result.rows[0]?.user_id || null;
+
+    if (userId) {
+        await pool.query(
+            `
+            UPDATE user_sessions
+            SET last_seen_at = NOW()
+            WHERE token_hash = $1
+            `,
+            [tokenHash]
+        );
+    }
+
+    return userId;
+}
+
+async function revokeUserSession(token) {
+    if (!pool || !token) return;
+
+    await pool.query(
+        `
+        DELETE FROM user_sessions
+        WHERE token_hash = $1
+        `,
+        [hashResetToken(token)]
+    );
 }
 
 function normalizeEmail(email) {
@@ -650,14 +711,13 @@ async function getAuthenticatedUser(req) {
         return null;
     }
 
-    const userId =
-        userSessions.get(token);
-
-    if (!userId) {
+    if (!pool) {
         return null;
     }
 
-    if (!pool) {
+    const userId = await getUserIdFromSession(token);
+
+    if (!userId) {
         return null;
     }
 
@@ -1749,13 +1809,7 @@ app.post(
                     legalConsent
             };
 
-            const token =
-                generateToken();
-
-            userSessions.set(
-                token,
-                user.id
-            );
+            const token = await createUserSession(user.id);
 
             console.log(
                 "✅ Yangi user:",
@@ -1949,13 +2003,7 @@ app.post(
                     row.legal_consent || {}
             };
 
-            const token =
-                generateToken();
-
-            userSessions.set(
-                token,
-                user.id
-            );
+            const token = await createUserSession(user.id);
 
             return res.json({
                 success: true,
@@ -2210,22 +2258,11 @@ app.post(
                 [reset.id]
             );
 
-            // Barcha eski sessionlarni bekor qilamiz.
-            for (
-                const [
-                    sessionToken,
-                    userId
-                ] of userSessions.entries()
-            ) {
-                if (
-                    String(userId) ===
-                    String(reset.user_id)
-                ) {
-                    userSessions.delete(
-                        sessionToken
-                    );
-                }
-            }
+            // Parol tiklanganda barcha qurilmalardagi sessiyalarni bekor qilamiz.
+            await pool.query(
+                "DELETE FROM user_sessions WHERE user_id = $1",
+                [reset.user_id]
+            );
 
             return res.json({
                 success: true,
@@ -2310,7 +2347,7 @@ app.post(
                 });
             }
 
-            const userId = userSessions.get(token);
+            const userId = await getUserIdFromSession(token);
 
             if (!userId) {
                 return res.status(401).json({
@@ -2379,25 +2416,15 @@ app.post(
                 ]
             );
 
-            // Xavfsizlik uchun boshqa eski sessionlarni
-            // bekor qilamiz, lekin hozirgi sessionni
-            // saqlab qolamiz.
-            for (
-                const [
-                    sessionToken,
-                    sessionUserId
-                ] of userSessions.entries()
-            ) {
-                if (
-                    String(sessionUserId) ===
-                        String(userId) &&
-                    sessionToken !== token
-                ) {
-                    userSessions.delete(
-                        sessionToken
-                    );
-                }
-            }
+            // Boshqa qurilmalardagi sessiyalarni bekor qilamiz,
+            // joriy qurilmaning sessiyasi saqlanadi.
+            await pool.query(
+                `
+                DELETE FROM user_sessions
+                WHERE user_id = $1 AND token_hash <> $2
+                `,
+                [userId, hashResetToken(token)]
+            );
 
             return res.json({
                 success: true,
@@ -2423,7 +2450,7 @@ app.post(
 
 app.post(
     "/api/auth/logout",
-    (req, res) => {
+    async (req, res) => {
 
         const token =
             req.headers.authorization
@@ -2434,9 +2461,7 @@ app.post(
             req.headers["x-auth-token"];
 
         if (token) {
-            userSessions.delete(
-                token
-            );
+            await revokeUserSession(token);
         }
 
         res.json({
