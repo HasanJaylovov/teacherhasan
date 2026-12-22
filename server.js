@@ -4264,6 +4264,68 @@ app.get(
 );
 
 
+// ==============================================
+ // ADMIN RESET USER PASSWORD
+ // Generates a one-time temporary password; plaintext is never stored or returned by user-list APIs.
+ // ==============================================
+app.post(
+    "/api/admin/users/:id/reset-password",
+    requireAdmin,
+    async (req, res) => {
+        if (!pool) {
+            return res.status(503).json({
+                success: false,
+                error: "PostgreSQL mavjud emas."
+            });
+        }
+
+        try {
+            const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+            const bytes = crypto.randomBytes(20);
+            let temporaryPassword = "";
+            for (let i = 0; i < 16; i++) {
+                temporaryPassword += alphabet[bytes[i] % alphabet.length];
+            }
+
+            const result = await pool.query(
+                "UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id",
+                [hashPassword(temporaryPassword), req.params.id]
+            );
+
+            if (!result.rows[0]) {
+                return res.status(404).json({
+                    success: false,
+                    error: "Foydalanuvchi topilmadi."
+                });
+            }
+
+            // Force the user to sign in again on all devices after an admin reset.
+            await pool.query(
+                "DELETE FROM user_sessions WHERE user_id = $1",
+                [req.params.id]
+            );
+
+            console.log("🔐 ADMIN PASSWORD RESET:", {
+                admin: adminSessions.get(req.adminToken)?.username || "admin",
+                userId: req.params.id
+            });
+
+            return res.json({
+                success: true,
+                temporaryPassword,
+                message: "Vaqtinchalik parol yaratildi. U faqat shu javobda ko‘rsatiladi."
+            });
+        } catch (error) {
+            console.error("Admin password reset error:", error);
+            return res.status(500).json({
+                success: false,
+                error: "Parolni yangilashda xatolik."
+            });
+        }
+    }
+);
+
+
 // ==============================================// ADMIN UPDATE USER
 // ==============================================
 app.patch(
