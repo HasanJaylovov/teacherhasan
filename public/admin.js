@@ -5,7 +5,7 @@ function pill(s){let c=['success','premium','trial'].includes(s)?'ok':['error','
 function table(h,rows){if(!rows.length)return '<div class="empty">Hozircha ma’lumot yo‘q.</div>';return `<div class="tablewrap"><table class="table"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`}
 async function login(e){e.preventDefault();$('error').style.display='none';try{const r=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});const d=await r.json();if(!r.ok)throw Error(d.error||'Kirish xatosi');token=d.token;localStorage.setItem('th_admin_token',token);$('login').classList.add('hidden');$('app').classList.remove('hidden');await load()}catch(e){$('error').textContent=e.message;$('error').style.display='block'}}
 async function load(){const d=await api('/api/admin/dashboard'),s=d.stats;$('usersN').textContent=s.users;$('premiumN').textContent=s.premium;$('trialN').textContent=s.trial;$('blockedN').textContent=s.blocked;$('paymentsN').textContent=s.payments;$('revenueN').textContent=money(s.revenue);$('recentPayments').innerHTML=table(['User','Tarif','Summa','Status'],(d.recentPayments||[]).map(p=>`<tr><td>${esc(p.userName||p.userId)}</td><td>${esc(p.plan)}</td><td>${money(p.amount)}</td><td>${pill(p.status)}</td></tr>`));$('recentUsers').innerHTML=table(['Ism','Aloqa','Holat','Muddat'],(d.recentUsers||[]).map(u=>`<tr><td>${esc(u.fullName)}</td><td>${esc(u.email||u.phone||'—')}</td><td>${u.blocked?pill('blocked'):pill(u.subscriptionStatus||'trial')}</td><td>${esc(u.expiresAt||u.trialUntil||'—')}</td></tr>`));await Promise.all([loadUsers(),loadPayments(),loadSpeaking(),loadSettings()])}
-async function loadUsers(){const d=await api('/api/admin/users');allUsers=d.users||[];renderUsers(allUsers)}function renderUsers(list){$('usersTable').innerHTML=table(['Ism','Aloqa','Obuna','Muddat','Amal'],list.map(u=>`<tr><td>${esc(u.fullName)}</td><td>${esc(u.email||u.phone||'—')}</td><td>${u.blocked?pill('blocked'):pill(u.subscriptionStatus||'trial')}</td><td>${esc(u.expiresAt||u.trialUntil||'—')}</td><td><div class="user-actions"><button class="action" onclick="blockUser('${esc(u.id)}',${!u.blocked})">${u.blocked?'Unblock':'Block'}</button><select id="premiumMonths-${esc(u.id)}" class="premium-select"><option value="1">1 oy bepul</option><option value="2">2 oy bepul</option><option value="3">3 oy bepul</option></select><button class="action premium-action" onclick="grantPremium('${esc(u.id)}')">⭐ Premium berish</button></div></td></tr>`))}
+async function loadUsers(){const d=await api('/api/admin/users');allUsers=d.users||[];renderUsers(allUsers)}function renderUsers(list){$('usersTable').innerHTML=table(['Ism','Aloqa','Obuna','Muddat','Amal'],list.map(u=>`<tr><td>${esc(u.fullName)}</td><td>${esc(u.email||u.phone||'—')}</td><td>${u.blocked?pill('blocked'):pill(u.subscriptionStatus||'trial')}</td><td>${esc(u.expiresAt||u.trialUntil||'—')}</td><td><div class="user-actions"><button class="action" onclick="blockUser('${esc(u.id)}',${!u.blocked})">${u.blocked?'Unblock':'Block'}</button><select id="premiumMonths-${esc(u.id)}" class="premium-select"><option value="1">1 oy bepul</option><option value="2">2 oy bepul</option><option value="3">3 oy bepul</option></select><button class="action premium-action" onclick="grantPremium('${esc(u.id)}')">⭐ Premium berish</button><button class="action" onclick="resetUserPassword('${esc(u.id)}','${esc(u.fullName)}')">🔑 Parolni yangilash</button></div></td></tr>`))}
 async function blockUser(id,blocked){await api('/api/admin/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({blocked})});await loadUsers();await load()}
 async function grantPremium(id){
     const select=$('premiumMonths-'+id);
@@ -17,6 +17,19 @@ async function grantPremium(id){
         alert(`Premium ${months} oyga bepul faollashtirildi.`);
         await loadUsers();
         await load();
+    }catch(e){alert(e.message)}
+}
+async function resetUserPassword(id,name){
+    if(!confirm(name+' foydalanuvchisining parolini yangilaysizmi? Eski parol ishlamay qoladi va barcha qurilmalardagi sessiyalar bekor qilinadi.'))return;
+    try{
+        const d=await api('/api/admin/users/'+encodeURIComponent(id)+'/reset-password',{method:'POST',body:JSON.stringify({})});
+        const message='Yangi vaqtinchalik parol (faqat bir marta ko‘rsatiladi):\\n\\n'+d.temporaryPassword+'\\n\\nFoydalanuvchiga xavfsiz kanal orqali yuboring.';
+        try{
+            await navigator.clipboard.writeText(d.temporaryPassword);
+            alert(message+'\\n\\nParol clipboardga nusxalandi.');
+        }catch(_){
+            prompt(message,d.temporaryPassword);
+        }
     }catch(e){alert(e.message)}
 }
 async function loadPayments(){const d=await api('/api/admin/payments');$('paymentsTable').innerHTML=table(['Invoice','User','Tarif','Summa','Method','Status','Sana'],(d.payments||[]).map(p=>`<tr><td>${esc(p.invoiceId||'—')}</td><td>${esc(p.userName||p.userId||'—')}</td><td>${esc(p.plan||'—')}</td><td>${money(p.amount)}</td><td>${esc(p.paymentMethod||'—')}</td><td>${pill(p.status)}</td><td>${esc(p.createdAt||'—')}</td></tr>`))}
