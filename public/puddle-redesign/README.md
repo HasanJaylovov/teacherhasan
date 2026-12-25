@@ -52,3 +52,26 @@ Preview URL when this branch is served by a configured preview host:
 `/puddle-redesign/`
 
 This documentation change does not deploy the branch, change production data, or alter payment/authentication policy.
+
+## Authentication persistence status (source audit: 2026-12-25)
+
+The current `redesign/puddle-pwa` branch still uses the legacy in-process learner session store:
+
+- `server.js` declares `userSessions = new Map()`.
+- Successful login and registration create a random Bearer token and store `token -> userId` in that Map.
+- `GET /api/me` resolves the Bearer token through the Map, then loads the user record from PostgreSQL.
+- `POST /api/auth/logout` removes the token from the Map and returns `{ "success": true }`.
+- The browser stores the raw token in `localStorage` under `th_auth_token`.
+
+**Important limitation:** user records are stored in PostgreSQL, but learner login sessions on this branch are not. A server restart or a second server instance without the same in-memory Map will not recognize an existing learner token. The PostgreSQL `user_sessions` implementation on `feature/persistent-auth-sessions` is not integrated into this branch. Do not describe Puddle authentication as restart-persistent until that backend change is deliberately integrated and verified.
+
+### Confirmed success response shapes
+
+- `POST /api/auth/login` and `POST /api/auth/register`: `{ success: true, token, user: { id, fullName, email, phone }, access }`.
+- `GET /api/me` without a recognized session: `{ authenticated: false }` (HTTP 200).
+- `GET /api/me` with a recognized session: `{ authenticated: true, user: { id, fullName, email, phone, createdAt }, access }`.
+- `GET /api/live-token`: on success, `{ success: true, token, model, learner, access }`; access denial and provider failures return error payloads instead.
+- `POST /api/speaking/upload`: on success, `{ success: true, evaluated: true, level, evaluation }`; the evaluation contains transcript, rubric scores and feedback.
+- `POST /api/speaking/results`: saves a completed mock result; `GET /api/speaking/results` returns `{ success: true, results: [{ id, result, createdAt }] }`.
+
+These are source-defined response contracts, not live staging responses. Browser smoke tests intercept API traffic and do not prove real PostgreSQL, Gemini, microphone, or restart behavior.
