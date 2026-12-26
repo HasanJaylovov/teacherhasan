@@ -14,7 +14,7 @@ This is a responsive progressive web app preview kept separate from the legacy h
 | Module | Route / implementation | Integration status |
 |---|---|---|
 | AI Chat | Same-origin `POST /api/chat` | Legacy backend API |
-| Voice AI | `./voice.html` | Opens the legacy live voice assistant; runtime audio is not verified by this static build |
+| Voice AI | `./voice.html` wrapper embeds the legacy root page (`/`) in an iframe | The wrapper route exists, but automatic entry into the live voice session and microphone/audio runtime are not verified by this static build |
 | Speaking Exam | `/speaking-exam.html` | Legacy speaking page; audio evaluation uses backend endpoints |
 | English Practice | `./english-practice.html` | Client-side practice |
 | CEFR Assessment | `./cefr-assessment.html` | Client-side assessment |
