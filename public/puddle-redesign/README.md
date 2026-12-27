@@ -45,6 +45,19 @@ The repository's Playwright smoke tests use intercepted/mock API responses for b
 
 The legacy backend source defines Speaking Exam upload and result endpoints at `/api/speaking/upload` and `/api/speaking/results`; their live behavior must be verified in a separate staging environment before calling the end-to-end integration verified.
 
+## Verified legacy request methods (source audit: 2026-12-27)
+
+The HTTP methods and payload contracts below were checked against the route declarations in `server.js` on this branch:
+
+| Request | Method and request | Success response | Relevant failure responses |
+|---|---|---|---|
+| Live voice token | `GET /api/live-token`; learner Bearer token is optional for guest access, but entitlement is checked by the backend | `{ success: true, token, model, learner, access }` | Access denial uses its configured status (normally 403); missing Gemini configuration or provider failure returns an error response |
+| Speaking audio evaluation | `POST /api/speaking/upload`; Bearer token; multipart field `audio`, plus `level` and `question` | `{ success: true, evaluated: true, level, evaluation }` | 401 unauthenticated, 400 invalid/missing audio or fields, 503 AI unavailable, 502 evaluation failure |
+| Save Speaking mock | `POST /api/speaking/results`; Bearer token; JSON with `level`, `estimatedLevel`, `scores`, and `answers` | HTTP 201: `{ success: true, saved: true, resultId, createdAt }` | 401 unauthenticated, 400 invalid result payload, 500 database/save failure |
+| Speaking history | `GET /api/speaking/results`; Bearer token | `{ success: true, results: [{ id, result, createdAt }] }` | 401 unauthenticated, 500 database/read failure |
+
+The live-token route is **GET**, not POST. The Speaking upload route evaluates audio but does not itself persist the completed mock; persistence is a separate POST to `/api/speaking/results`. The history route is GET. These are source-defined contracts, not live staging test results.
+
 ## Preview
 
 Preview URL when this branch is served by a configured preview host:
